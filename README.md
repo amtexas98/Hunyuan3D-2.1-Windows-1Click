@@ -1,13 +1,3 @@
-# Hunyuan3D-2.1 Windows 1-Click Helper
-
-**Run Tencent's Hunyuan3D-2.1 locally on Windows without dependency traps, PyTorch 2.6+ unpickling crashes, Windows `0xC0000005` memory violations, or 12 GB VRAM Out-Of-Memory errors.**
-
-An open-source, portable 1-click launcher and idempotent compatibility patcher (`Hunyuan3D_1Click.bat` + `patch_hunyuan.py`) built for indie game developers, 3D artists, mid-range GPU owners (8 GB–16 GB VRAM), and autonomous AI coding agents (**Cline**, **Cursor**, CLI runners).
-
-*(Unofficial community helper scripts for running the Hunyuan3D-2.1 Gradio app on Windows. Not affiliated with Tencent.)*
-
----
-
 ## 1. Project Architecture & Core Components
 
 | Component | Role in the Pipeline | Technical Implementation |
@@ -40,37 +30,27 @@ An open-source, portable 1-click launcher and idempotent compatibility patcher (
 
 ---
 
-## 3. Installation & Usage
+## 3. How `v1.0.2` Implements Headless CLI Mode for Cline & Automation
 
-### Interactive Desktop Mode
-1. **Set up the official repository:** Clone Tencent's `Hunyuan3D-2.1` repository and install its dependencies inside a local virtual environment named `venv` (Python 3.10 or 3.11 recommended).
-2. **Copy the helper files:** Place `patch_hunyuan.py` and `Hunyuan3D_1Click.bat` into the root folder of your Hunyuan3D installation.
-3. **Double-click `Hunyuan3D_1Click.bat`**, pick your GPU VRAM tier (1–4), and open **`http://localhost:8080`** once `Uvicorn running` appears.
+Prior to `v1.0.2`, `Hunyuan3D_1Click.bat` relied strictly on `choice /c 1234Q` and a trailing `pause`. When an autonomous AI coding agent like **Cline** (in VS Code) or a background script executed the batch file, the process would hang indefinitely waiting for interactive keyboard input.
 
-### Headless CLI Mode (Cline, Cursor & Automation)
-Pass your VRAM tier (`1`–`4`) as a CLI argument to skip the interactive `choice` prompt and exit `pause`, allowing AI coding agents like **Cline** to launch the server non-interactively:
+### Execution Flow in `v1.0.2`
+* **Argument Inspection (`if not "%~1"==""`):** The launcher checks the first positional parameter (`%~1`) immediately after `patch_hunyuan.py` finishes.
+* **Direct Flag Mapping:**
+  * `Hunyuan3D_1Click.bat 1` → `--disable_tex` *(12 GB VRAM: shape only)*
+  * `Hunyuan3D_1Click.bat 2` → `--disable_tex --low_vram_mode` *(8–12 GB VRAM + tight RAM/VRAM)*
+  * `Hunyuan3D_1Click.bat 3` → `--low_vram_mode` *(16 GB VRAM: shape + texture)*
+  * `Hunyuan3D_1Click.bat 4` → *(No flags: 24 GB+ full pipeline)*
+* **Non-Blocking Error & Exit Handling:** Both `if errorlevel 1 pause` and the final `pause` are guarded by `if "%~1"==""`. If an invalid argument is passed (e.g., `Hunyuan3D_1Click.bat 9`), it prints an explicit usage error and exits immediately with `exit /b 1` so the calling agent receives a clean non-zero exit code instead of hanging.
 
-```bat
-Hunyuan3D_1Click.bat 1
-```
-
-| CLI Argument | Flags Applied | Target Hardware |
-| :---: | :--- | :--- |
-| **`1`** | `--disable_tex` | **12 GB or less** (Shape only — RTX 3060, 4070, 4070 Ti, 5070 Ti) |
-| **`2`** | `--disable_tex --low_vram_mode` | **8–12 GB** (Shape only + aggressive VRAM clearing) |
-| **`3`** | `--low_vram_mode` | **16 GB** (Shape + PBR texture with offloading) |
-| **`4`** | *(None)* | **24 GB+** (Full pipeline) |
-
----
-
-## Technical Notes & License
-* **`expandable_segments` on Windows:** PyTorch prints a harmless warning that `expandable_segments` is not supported on Windows; `Hunyuan3D_1Click.bat` sets `PYTORCH_ALLOC_CONF` safely without impacting stability.
-* **`TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD=1`:** Disables PyTorch's strict weights-only unpickler for the active session so legacy checkpoints load; use only with official/trusted model checkpoints.
-* **License:** Upstream Hunyuan3D code and model weights are governed by Tencent's [Hunyuan3D-2.1 Community License](https://github.com/Tencent-Hunyuan/Hunyuan3D-2.1). These helper scripts (`patch_hunyuan.py` and `Hunyuan3D_1Click.bat`) are released under the [MIT License](LICENSE).
+### How Cline Uses It in Practice
+1. **Autonomous Setup:** Cline clones or downloads the helper files into a user's `Hunyuan3D-2.1` folder and runs `Hunyuan3D_1Click.bat 1` in its integrated terminal.
+2. **Zero-Prompt Boot:** `patch_hunyuan.py` repairs the codebase, converts `.ckpt` → `.safetensors`, bypasses the interactive menu, and binds the Gradio/FastAPI server to `http://localhost:8080`.
+3. **Programmatic Asset Generation:** Once `Uvicorn running` appears in Cline's terminal output, Cline can call the local Gradio/FastAPI endpoints via Python `requests` or `gradio_client` to batch-generate `.glb` 3D assets directly into a game project (such as Unreal Engine or Blender) without human intervention.
 
 ---
 
 ## Support
-If this 1-click helper saved you hours of troubleshooting, consider supporting my open-source projects on Ko-fi! A portion of every tip goes directly toward treats and vet care to keep my senior GSD/Husky mix, **Narco**, happy and healthy:
+If this 1-click helper saved you hours of troubleshooting, consider supporting my free and open-source projects on Ko-fi! A portion of every tip goes directly toward acquiring treats and covering vet expenses to keep my senior GSD/Husky mix, **Narco**, happy and healthy:
 
-- **[Support this project on Ko-fi](https://ko-fi.com/97gsrteg)**
+- **[Support this project on Ko-fi](https://ko-fi.com)**
