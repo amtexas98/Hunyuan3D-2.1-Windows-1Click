@@ -2,69 +2,75 @@
 
 **Run Tencent's Hunyuan3D-2.1 locally on Windows without dependency traps, PyTorch 2.6+ unpickling crashes, Windows `0xC0000005` memory violations, or 12 GB VRAM Out-Of-Memory errors.**
 
-An open-source, portable 1-click launcher and idempotent compatibility patcher (`Hunyuan3D_1Click.bat` + `patch_hunyuan.py`) built for indie game developers, 3D artists, and mid-range GPU owners (8 GB–16 GB VRAM) who want unlimited local 3D mesh generation on Windows.
+An open-source, portable 1-click launcher and idempotent compatibility patcher (`Hunyuan3D_1Click.bat` + `patch_hunyuan.py`) built for indie game developers, 3D artists, mid-range GPU owners (8 GB–16 GB VRAM), and autonomous AI coding agents (**Cline**, **Cursor**, CLI runners).
 
 *(Unofficial community helper scripts for running the Hunyuan3D-2.1 Gradio app on Windows. Not affiliated with Tencent.)*
 
 ---
 
-## Why Use This?
-* **Eliminates Windows `0xC0000005` & RAM Crashes:** Automatically stream-converts Tencent's 7.37 GB `model.fp16.ckpt` checkpoint into a memory-mapped `model.fp16.safetensors` file using **<300 MB of system RAM**, cutting startup time to under 1 second and preventing Windows C++ heap crashes.
-* **Fixes Modern PyTorch & Transformers Breakages:** Automatically patches `weights_only=False` checkpoint loads, injects `trust_remote_code=True` for custom PBR texture pipelines, and translates legacy DINOv2 attention keys at runtime.
-* **Zero-Config Windows Environment:** Strips Linux-only wheels (`deepspeed`, `bpy`) from `requirements*.txt`, auto-activates your local `venv`, and contains zero hardcoded user paths.
-* **Hardware-Aware VRAM Protection:** Launches with an interactive 4-tier GPU memory menu (`8 GB` to `24 GB+`) so consumer GPUs don't crash on startup.
-* **Non-Destructive & Safe to Re-Run:** Backs up every modified file as `*.bak` and tracks applied patches so running the launcher repeatedly is 100% safe.
+## 1. Project Architecture & Core Components
+
+| Component | Role in the Pipeline | Technical Implementation |
+| :--- | :--- | :--- |
+| **`Hunyuan3D_1Click.bat`** | Entrypoint, environment orchestrator, and VRAM router | Anchors to `%~dp0`, sets session-level PyTorch flags (`TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD=1`, `PYTORCH_ALLOC_CONF=expandable_segments:True`), activates `venv\Scripts\activate.bat`, runs `patch_hunyuan.py`, and routes CLI flags to `gradio_app.py`. |
+| **`patch_hunyuan.py`** | Idempotent, non-destructive source and weight repair engine | Scans target files before editing, creates `.bak` backups on first modification, skips already-applied fixes, and repairs model checkpoints and Python dependencies automatically. |
 
 ---
 
-## What `patch_hunyuan.py` Does Automatically
-Every time you launch `Hunyuan3D_1Click.bat`, `patch_hunyuan.py` verifies and applies five automated fixes:
+## 2. Deep-Dive: Every Automated Fix Inside `patch_hunyuan.py`
 
-1. **Zero-RAM `.ckpt` → `.safetensors` Stream Converter:** Inspects `~/.cache/hy3dgen/tencent/Hunyuan3D-2.1/hunyuan3d-dit-v2-1/model.fp16.ckpt`. If `model.fp16.safetensors` doesn't exist yet, it reads the zip metadata first and streams tensors one-by-one into `.safetensors` format, then switches `gradio_app.py` to `use_safetensors=True`.
-2. **Fixes PyTorch 2.6+ Load Crashes (`pipelines.py`):** Updates `torch.load(ckpt_path, ...)` in `hy3dshape/hy3dshape/pipelines.py` to pass `weights_only=False`, preventing PyTorch 2.6+ from blocking legacy checkpoint unpickling.
-3. **Remaps DINOv2 Attention Keys (`pipelines.py`):** Injects a runtime key-remapper (`HY_PATCH_DINOV2`) before `conditioner.load_state_dict()` to translate legacy DINOv2 names (`.attention.attention.query`, `key`, `value`, `output.dense`) into modern `transformers` names (`q_proj`, `k_proj`, `v_proj`, `o_proj`).
-4. **Unblocks Custom Texture Pipelines (`multiview_utils.py`):** Uses parenthesis-depth tracking to inject `trust_remote_code=True` into `DiffusionPipeline.from_pretrained(...)` inside `hy3dpaint/utils/multiview_utils.py`.
-5. **Sanitizes Windows Requirements & Repairs Upscaler Weights:** Comments out `deepspeed` and `bpy` in `requirements*.txt` (no pre-compiled Windows wheels) and verifies `hy3dpaint/ckpt/RealESRGAN_x4plus.pth` against a 50 MB minimum threshold—downloading the real ~64 MB weights via `huggingface_hub` (with a direct GitHub Releases fallback) if missing or corrupt.
+1. **Zero-RAM `.ckpt` → `.safetensors` Stream Converter (`convert_ckpt_to_safetensors`)**
+   * **The Problem:** Loading Tencent's 7.37 GB `model.fp16.ckpt` via standard `torch.load` on Windows + Python 3.14 unpacks the entire archive onto the C++ heap at once, triggering `MemoryError` or `0xC0000005` access violations on systems with tight free RAM.
+   * **The Fix:** Overrides `torch._utils._rebuild_tensor_v2` with a `MetaUnpickler` that reads only `data.pkl` (<1 MB metadata) first, then streams individual tensor slices out of the zip archive via `numpy.frombuffer` and writes `model.fp16.safetensors` using `<300 MB` of RAM. Once saved, it rewrites `use_safetensors=False` to `use_safetensors=True` in `gradio_app.py` so subsequent launches memory-map from SSD in under 1 second.
+
+2. **PyTorch 2.6+ Safe-Load Bypass (`patch_pipelines`)**
+   * **The Problem:** PyTorch 2.6+ defaults `torch.load` to `weights_only=True`, which blocks legacy `.ckpt` structures or forces them through an unstable Python unpickler.
+   * **The Fix:** Rewrites `torch.load(ckpt_path, ...)` in `hy3dshape/hy3dshape/pipelines.py` to explicitly pass `weights_only=False`.
+
+3. **Runtime DINOv2 Attention Key Translation (`HY_PATCH_DINOV2`)**
+   * **The Problem:** Modern `transformers` 5.x renames DINOv2 attention projections, causing `conditioner.load_state_dict()` to crash with `Missing key(s) / Unexpected key(s)`.
+   * **The Fix:** Injects a runtime dictionary remapper right before `conditioner.load_state_dict()` that detects `attention.q_proj` in the target model and dynamically translates `.attention.attention.query/key/value` and `.attention.output.dense` to `.q_proj`, `.k_proj`, `.v_proj`, and `.o_proj`.
+
+4. **Custom PBR Pipeline Unlock (`patch_trust_remote_code`)**
+   * **The Problem:** Newer `diffusers` releases block custom remote pipeline code (`hunyuanpaintpbr`) unless explicitly trusted.
+   * **The Fix:** Uses parenthesis-depth parsing on `DiffusionPipeline.from_pretrained(...)` in `hy3dpaint/utils/multiview_utils.py` to cleanly inject `trust_remote_code=True`.
+
+5. **Windows Dependency & Upscaler Sanitation (`patch_requirements`, `fix_realesrgan`)**
+   * **The Fix:** Comments out `deepspeed` and `bpy` (which lack pre-compiled Windows wheels) across `requirements*.txt`, and verifies `hy3dpaint/ckpt/RealESRGAN_x4plus.pth` against a 50 MB size threshold—auto-downloading the valid ~64 MB binary via `huggingface_hub` (or GitHub Releases fallback) if missing or truncated.
 
 ---
 
-## Installation & Quick Start
+## 3. Installation & Usage
+
+### Interactive Desktop Mode
 1. **Set up the official repository:** Clone Tencent's `Hunyuan3D-2.1` repository and install its dependencies inside a local virtual environment named `venv` (Python 3.10 or 3.11 recommended).
 2. **Copy the helper files:** Place `patch_hunyuan.py` and `Hunyuan3D_1Click.bat` into the root folder of your Hunyuan3D installation.
-3. **Launch:** Double-click **`Hunyuan3D_1Click.bat`**.
-   * *Note: On your very first launch with a cached `.ckpt` file, `patch_hunyuan.py` will spend ~10 seconds converting `model.fp16.ckpt` into `model.fp16.safetensors`. Every launch after that takes ~1 second.*
-4. **Select your GPU VRAM tier** when prompted and open **`http://localhost:8080`** in your browser once `Uvicorn running` appears.
+3. **Double-click `Hunyuan3D_1Click.bat`**, pick your GPU VRAM tier (1–4), and open **`http://localhost:8080`** once `Uvicorn running` appears.
+
+### Headless CLI Mode (Cline, Cursor & Automation)
+Pass your VRAM tier (`1`–`4`) as a CLI argument to skip the interactive `choice` prompt and exit `pause`, allowing AI coding agents like **Cline** to launch the server non-interactively:
+
+```bat
+Hunyuan3D_1Click.bat 1
+```
+
+| CLI Argument | Flags Applied | Target Hardware |
+| :---: | :--- | :--- |
+| **`1`** | `--disable_tex` | **12 GB or less** (Shape only — RTX 3060, 4070, 4070 Ti, 5070 Ti) |
+| **`2`** | `--disable_tex --low_vram_mode` | **8–12 GB** (Shape only + aggressive VRAM clearing) |
+| **`3`** | `--low_vram_mode` | **16 GB** (Shape + PBR texture with offloading) |
+| **`4`** | *(None)* | **24 GB+** (Full pipeline) |
 
 ---
 
-## GPU VRAM Guide
-
-| GPU VRAM | Menu Option | CLI Flags Applied | Behavior |
-| :--- | :---: | :--- | :--- |
-| **12 GB or less** *(Standard)* | **`[1]`** | `--disable_tex` | Runs the shape generator (~5.5 GB VRAM); skips the texture model so it fits cleanly on 12 GB cards (RTX 3060, 4070, 4070 Ti, 5070 Ti). |
-| **12 GB or less** *(Tight RAM/VRAM)* | **`[2]`** | `--disable_tex --low_vram_mode` | Shape-only mode with aggressive CUDA cache clearing (best for 8 GB–10 GB GPUs or when running alongside Unreal Engine / Blender). |
-| **16 GB** | **`[3]`** | `--low_vram_mode` | Enables both shape and PBR texture generation with sequential memory offloading. |
-| **24 GB or more** | **`[4]`** | *(None — Full Pipeline)* | Loads both shape and texture models simultaneously at maximum speed. |
-
-### Recommended Generation Settings (12 GB GPUs)
-
-| Goal | Inference Steps | Octree Resolution | Speed / Detail |
-| :--- | :---: | :---: | :--- |
-| **Quick Preview** | `5` | `128` | Fastest silhouette check (~10s) |
-| **Standard Asset** | `5–10` | `256` | Balanced default for game props |
-| **High Detail** | `15–20` | `384` | Sharp surface relief, safe on 12 GB |
-| **Max Detail** | `20–30` | `512` | Highest mesh density (watch VRAM) |
-
----
-
-## Technical Notes
+## Technical Notes & License
 * **`expandable_segments` on Windows:** PyTorch prints a harmless warning that `expandable_segments` is not supported on Windows; `Hunyuan3D_1Click.bat` sets `PYTORCH_ALLOC_CONF` safely without impacting stability.
 * **`TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD=1`:** Disables PyTorch's strict weights-only unpickler for the active session so legacy checkpoints load; use only with official/trusted model checkpoints.
-* **Licensing:** Upstream Hunyuan3D code and model weights are governed by Tencent's [Hunyuan3D-2.1 Community License](https://github.com). These helper scripts (`patch_hunyuan.py` and `Hunyuan3D_1Click.bat`) are released under the [MIT License](LICENSE).
+* **License:** Upstream Hunyuan3D code and model weights are governed by Tencent's [Hunyuan3D-2.1 Community License](https://github.com/Tencent-Hunyuan/Hunyuan3D-2.1). These helper scripts (`patch_hunyuan.py` and `Hunyuan3D_1Click.bat`) are released under the [MIT License](LICENSE).
 
 ---
 
 ## Support
-If this 1-click helper saved you hours of troubleshooting, consider supporting my open-source projects on Ko-fi:
+If this 1-click helper saved you hours of troubleshooting, consider supporting my open-source projects on Ko-fi! A portion of every tip goes directly toward treats and vet care to keep my senior GSD/Husky mix, **Narco**, happy and healthy:
 
-- **[Support this project on Ko-fi](https://ko-fi.com)**
+- **[Support this project on Ko-fi](https://ko-fi.com/97gsrteg)**

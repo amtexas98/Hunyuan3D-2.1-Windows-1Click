@@ -9,7 +9,16 @@ if exist "venv\Scripts\activate.bat" call "venv\Scripts\activate.bat"
 python patch_hunyuan.py
 if errorlevel 1 (
     echo Patch step failed.
-    pause
+    if "%~1"=="" pause
+    exit /b 1
+)
+
+if not "%~1"=="" (
+    if "%~1"=="1" set "ARGS=--disable_tex" & goto run
+    if "%~1"=="2" set "ARGS=--disable_tex --low_vram_mode" & goto run
+    if "%~1"=="3" set "ARGS=--low_vram_mode" & goto run
+    if "%~1"=="4" set "ARGS=" & goto run
+    echo Invalid argument "%~1". Use 1, 2, 3, or 4.
     exit /b 1
 )
 
@@ -33,4 +42,4 @@ echo Starting: python gradio_app.py %ARGS%
 echo Open http://localhost:8080 when "Uvicorn running" appears.
 python gradio_app.py %ARGS%
 echo Exit code: %errorlevel%
-pause
+if "%~1"=="" pause
