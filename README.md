@@ -51,6 +51,7 @@ Prior to `v1.0.2`, `Hunyuan3D_1Click.bat` relied strictly on `choice /c 1234Q` a
 ---
 
 ## Support
-If this 1-click helper saved you hours of troubleshooting, consider supporting my free and open-source projects on Ko-fi! A portion of every tip goes directly toward acquiring treats and covering vet expenses to keep my senior GSD/Husky mix, **Narco**, happy and healthy:
+It took me almost 24 hours straight to track down and squash all these Windows/PyTorch/VRAM bugs so you can get up and running in one click. If this saved your sanity, consider leaving a donation/tip on Ko-fi, a portion always goes toward treats and vet care to keep my senior GSD/Husky mix, Narco, happy and healthy!
+
 
 - **[Support this project on Ko-fi](https://ko-fi.com)**
