@@ -1,4 +1,9 @@
 "*Green*" Means Go!
+## Quick Start
+1. Clone Tencent's official `Hunyuan3D-2.1` repo and install its dependencies into a `venv`.
+2. Drop `Hunyuan3D_1Click.bat` and `patch_hunyuan.py` into the repo root folder.
+3. Double-click `Hunyuan3D_1Click.bat` (or run `Hunyuan3D_1Click.bat 1` in Cline/CLI) and open `http://localhost:8080`.
+
 ## 1. Project Architecture & Core Components
 | Component | Role in the Pipeline | Technical Implementation |
 | :--- | :--- | :--- |
