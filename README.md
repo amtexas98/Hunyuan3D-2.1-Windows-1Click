@@ -1,4 +1,4 @@
-*Green* Means Go!
+"*Green*" Means Go!
 ## 1. Project Architecture & Core Components
 | Component | Role in the Pipeline | Technical Implementation |
 | :--- | :--- | :--- |
