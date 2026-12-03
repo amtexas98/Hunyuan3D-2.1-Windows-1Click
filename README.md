@@ -1,5 +1,5 @@
+*Green* Means Go!
 ## 1. Project Architecture & Core Components
-
 | Component | Role in the Pipeline | Technical Implementation |
 | :--- | :--- | :--- |
 | **`Hunyuan3D_1Click.bat`** | Entrypoint, environment orchestrator, and VRAM router | Anchors to `%~dp0`, sets session-level PyTorch flags (`TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD=1`, `PYTORCH_ALLOC_CONF=expandable_segments:True`), activates `venv\Scripts\activate.bat`, runs `patch_hunyuan.py`, and routes CLI flags to `gradio_app.py`. |
