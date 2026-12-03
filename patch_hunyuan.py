@@ -34,6 +34,10 @@ def patch_trust_remote_code():
     if not os.path.isfile(p):
         return print("[skip] multiview_utils.py not found")
     src = read(p)
+    if "weights_only=True" in src:
+        src = src.replace("torch.load(ckpt_path, map_location='cpu', weights_only=True)", "torch.load(ckpt_path, map_location='cpu', weights_only=False)")
+        write(p, src)
+        print("[done] set weights_only=False in pipelines.py")
     key = "DiffusionPipeline.from_pretrained("
     start = src.find(key)
     if start == -1:
@@ -58,6 +62,10 @@ def patch_dinov2_keys():
     if not os.path.isfile(p):
         return print("[skip] pipelines.py not found")
     src = read(p)
+    if "weights_only=True" in src:
+        src = src.replace("torch.load(ckpt_path, map_location='cpu', weights_only=True)", "torch.load(ckpt_path, map_location='cpu', weights_only=False)")
+        write(p, src)
+        print("[done] set weights_only=False in pipelines.py")
     if MARK in src:
         return print("[ok] DINOv2 remap already present")
     pat = re.compile(r"^([ \t]*)conditioner\.load_state_dict\(ckpt\[['\"]conditioner['\"]\]\)", re.M)

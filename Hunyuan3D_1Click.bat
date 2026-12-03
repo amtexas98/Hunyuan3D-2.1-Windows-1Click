@@ -3,6 +3,7 @@ setlocal
 cd /d "%~dp0"
 title Hunyuan3D 1-Click Launcher
 set TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD=1
+set PYTORCH_ALLOC_CONF=expandable_segments:True
 if exist "venv\Scripts\activate.bat" call "venv\Scripts\activate.bat"
 
 python patch_hunyuan.py
